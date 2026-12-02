@@ -179,6 +179,10 @@ const ADDITIONAL_ALIASES = {
   '@customEmoji': resolve(rootDir, 'src/lib/customEmoji'),
   '@config': resolve(rootDir, 'src/config'),
   '@vendor': resolve(rootDir, 'src/vendor'),
+  // Plugin UIs are plain JS + Vue. The engine lives outside src so tsc and
+  // oxlint never see it; this alias points Lume's bare `vue` import at the
+  // vendored runtime (MIT) instead of adding a package.json dependency.
+  'vue': resolve(rootDir, 'plugins/vendor/vue/vue.runtime.esm-browser.prod.js'),
   '@layer': resolve(rootDir, 'src/layer'),
   '@types': resolve(rootDir, 'src/types'),
   // Vite-only on purpose: tsc does not follow it into the vendored sources (written for strictNullChecks),

@@ -27,6 +27,7 @@ import '@lib/debug/memoryReport'; // main-thread-only: wires window.memoryReport
 import '@lib/debug/memoryWatch'; // main-thread-only: wires window.memoryWatch (crash-proof memory series)
 import apiManagerProxy from '@lib/apiManagerProxy';
 import getProxiedManagers from '@lib/getProxiedManagers';
+import {initPlugins} from './plugins/bridge';
 import themeController from '@helpers/themeController';
 import overlayCounter from '@helpers/overlayCounter';
 import {getAppWindow, onAppWindowChange} from '@helpers/appWindow';
@@ -476,6 +477,7 @@ if(import.meta.env.DEV || import.meta.env.VITE_PREVIEW) {
   setHotReloadGuardLoader(() => import('./pages/bootstrapIm').then(({importAppTopLevel}) => importAppTopLevel()));
 
   rootScope.managers = getProxiedManagers();
+  void initPlugins();
   await checkLastActiveAccountFromTMe();
 
   if(IS_INSTALL_PROMPT_SUPPORTED) {

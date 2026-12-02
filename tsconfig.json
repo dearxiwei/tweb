@@ -125,6 +125,10 @@
     /* written for strictNullChecks and its own tsconfig; reached through the Vite-only
        `widget-sandbox` alias and typed by src/lib/widgetSandbox/vendor.d.ts */
     "src/vendor/widget-sandbox",
+    /* Plugin engine + UIs: plain JS with its own Vue runtime, bundled by Vite
+       through the `vue` alias (see vite.config.ts). Not part of the app's TS
+       program, and Lume's `?inline` CSS import is Vite-only. */
+    "plugins",
     "*.js",
     "*.cjs",
     "tweb-design"

@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>tweb plugin engine · preview</title>
+<style>
+  html,body{margin:0;height:100%;font-family:-apple-system,BlinkMacSystemFont,'Helvetica Neue','PingFang SC',sans-serif}
+  body{background:#e8e9ec;color:#1a1a1a;transition:background .2s,color .2s}
+  html[data-preview-theme="dark"] body{background:#0a0a0a;color:#eaeaea}
+  #mock-header{position:fixed;left:0;top:0;width:min(420px,100vw);height:56px;display:flex;align-items:center;
+    padding:0 12px;box-sizing:border-box;background:var(--preview-header-bg,#fff);border-bottom:1px solid #ddd;z-index:1}
+  html[data-preview-theme="dark"] #mock-header{--preview-header-bg:#17171a;border-bottom-color:#2e2e33}
+  #mock-header .item-main{width:100%}
+  #mock-header .sidebar-header{display:flex;align-items:center;gap:8px;width:100%}
+  #mock-header .label{opacity:.45;font-size:13px}
+  #toolbar{position:fixed;right:16px;top:16px;display:flex;gap:8px;z-index:2}
+  #toolbar button{font:inherit;font-size:13px;padding:6px 12px;border-radius:8px;border:1px solid #bbb;background:#fff;cursor:pointer}
+  html[data-preview-theme="dark"] #toolbar button{background:#212124;color:#eee;border-color:#444}
+  #log{position:fixed;left:8px;bottom:8px;font-size:11px;opacity:.5;z-index:2}
+</style>
+<link rel="stylesheet" href="../vendor/lume/dist/lume.css">
+<script type="importmap">
+{"imports":{"vue":"../vendor/vue/vue.runtime.esm-browser.prod.js"}}
+</script>
+</head>
+<body>
+  <div id="mock-header">
+    <div class="item-main">
+      <div class="sidebar-header"><span class="label">mock sidebar header（tweb 里就是这里）</span></div>
+    </div>
+  </div>
+
+  <div id="toolbar">
+    <button id="light">浅色</button>
+    <button id="dark">深色</button>
+  </div>
+  <div id="log">plugin engine preview · 控制台可用 twebPlugins.list()</div>
+
+<script type="module">
+import {initPluginEngine} from '../engine/index.js';
+
+const media = window.matchMedia?.('(prefers-color-scheme: dark)');
+let theme = media?.matches ? 'dark' : 'light';
+const listeners = new Set();
+
+function applyTheme(next) {
+  theme = next;
+  document.documentElement.dataset.previewTheme = next;
+  for(const cb of listeners) cb(next);
+}
+
+applyTheme(theme);
+media?.addEventListener?.('change', () => applyTheme(media.matches ? 'dark' : 'light'));
+
+document.getElementById('light').addEventListener('click', () => applyTheme('light'));
+document.getElementById('dark').addEventListener('click', () => applyTheme('dark'));
+
+await initPluginEngine({
+  version: '0.1.0-preview',
+  getTheme: () => theme,
+  onEvent: () => () => {},
+  onThemeChange(cb) {
+    listeners.add(cb);
+    return () => listeners.delete(cb);
+  }
+});
+</script>
+</body>
+</html>

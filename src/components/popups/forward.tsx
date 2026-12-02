@@ -113,7 +113,9 @@ export default async function showForwardPopup(
   onClose?: () => void,
   story?: ForwardPopupStory,
   /** a video's forward starts it at this second for whoever gets it ("Share at 0:42"), as its link does */
-  videoTimestamp?: number
+  videoTimestamp?: number,
+  /** a plugin's forward: `copy` sends the official copy form (a new message, no origin link) */
+  options?: {copy?: boolean, title?: string}
 ) {
   const managers = bindManagersToSession(rootScope.managers);
   const chatRightsActions: ChatRights[] = story ? ['send_media'] : peerIdMids ? await resolveChatRightsActions(peerIdMids) : [];
@@ -242,6 +244,26 @@ export default async function showForwardPopup(
       }
     }
 
+    // * official copy form (Bot API copyMessages): the content goes as a new message with
+    // * no link to the origin. No plain-forward fallback: with the plugin on, a failure is
+    // * reported rather than quietly turning into an attributed forward
+    if(options?.copy && peerIdMids && !openChat) {
+      try {
+        await managers.appMessagesManager.copyMessagesToPeer({
+          peerId,
+          threadId,
+          fromPeerIdMids: peerIdMids,
+          scheduleDate,
+          silent
+        });
+        return true;
+      } catch(err) {
+        console.error('[no-quote forward] copy failed', err);
+        toastNew({langPackKey: 'Error.AnError'});
+        return false;
+      }
+    }
+
     let success: boolean;
     if(openChat) {
       await hotReloadGuard.appImManager.setInnerPeer({peerId, threadId, monoforumThreadId});
@@ -356,8 +378,9 @@ export default async function showForwardPopup(
       const isSavedMessagesNoText = chosen.length === 1 &&
         chosen[0].peerId === rootScope.myId &&
         !starsState.store.messageLength;
-      // * a story has no composer to wait in: it goes at once, as it did from a single pick
-      const openChat = !story && chosen.length === 1 && !finalizingThroughButton && !isSavedMessagesNoText;
+      // * a story has no composer to wait in: it goes at once, as it did from a single pick;
+      // * a copy has no composer step either - it is sent right here, in the official copy form
+      const openChat = !story && !options?.copy && chosen.length === 1 && !finalizingThroughButton && !isSavedMessagesNoText;
       for(const item of chosen) {
         const success = await processSingle(
           item,
@@ -422,6 +445,7 @@ export default async function showForwardPopup(
     } : {
       titleLangKey: 'ShareWith'
     }),
+    titleText: options?.title,
     showTopPeers: true,
     ...(useIsFrozen() && {
       getMoreCustom: async() => {

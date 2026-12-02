@@ -1385,11 +1385,12 @@ function PeerProfileAction(props: {
   icon: Icon,
   text: LangPackKey,
   onClick?: () => void,
+  className?: string,
   ref?: (element: HTMLElement) => void
 }) {
   return (
     <Button.Tile
-      class="profile-action"
+      class={'profile-action' + (props.className ? ' ' + props.className : '')}
       icon={props.icon}
       text={props.text}
       ref={(element: HTMLElement) => {
@@ -1406,6 +1407,7 @@ function PeerProfileAction(props: {
 }
 
 type PeerProfileActionItem = {
+  id?: string,
   icon: () => Icon,
   text: () => LangPackKey,
   // * the wording the menu has room for, where the button's is a short one
@@ -1552,6 +1554,7 @@ PeerProfile.Actions = () => {
     shown: () => !!linkedChatId(),
     onClick: () => appImManager.setInnerPeer({peerId: linkedChatId().toPeerId(true), stack: context.openChatStack})
   }, {
+    id: 'leave',
     icon: () => 'logout',
     text: () => 'VoiceChat.Leave',
     menuText: () => isBroadcast() ? 'LeaveChannelMenu' : 'LeaveMegaMenu',
@@ -1620,6 +1623,7 @@ PeerProfile.Actions = () => {
         return (item.menuText ?? item.text)();
       },
       danger: item.danger,
+      className: item.id === 'leave' ? 'profile-action-leave' : undefined,
       onClick: item.onClick,
       verify: () => layout().overflow.includes(item)
     })),
@@ -1644,6 +1648,7 @@ PeerProfile.Actions = () => {
           <PeerProfileAction
             icon={item.icon()}
             text={item.text()}
+            className={item.id === 'leave' ? 'profile-action-leave' : undefined}
             onClick={item.onClick}
           />
         )}

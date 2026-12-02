@@ -1,4 +1,5 @@
 import type {MessagesStorageKey} from '@appManagers/appMessagesManager';
+import {runForwardAction} from '@/plugins/bridge';
 import type ChatBubbles from '@components/chat/bubbles';
 import type ChatInput from '@components/chat/input';
 import type Chat from '@components/chat/chat';
@@ -850,9 +851,11 @@ export class SearchSelection extends AppSelection {
             obj[fromPeerId] = Array.from(mids).sort((a, b) => a - b);
           }
 
-          hotReloadGuard.showForwardPopup(obj, () => {
-            this.cancelSelection();
-          });
+          runForwardAction(obj, () => {
+            hotReloadGuard.showForwardPopup(obj, () => {
+              this.cancelSelection();
+            });
+          }, {onClose: () => this.cancelSelection()});
         }, attachClickOptions);
 
         if(this.isPrivate) {
@@ -1302,9 +1305,11 @@ export default class ChatSelection extends AppSelection {
               obj[fromPeerId] = Array.from(mids).sort((a, b) => a - b);
             }
 
-            hotReloadGuard.showForwardPopup(obj, () => {
-              this.cancelSelection();
-            });
+            runForwardAction(obj, () => {
+              hotReloadGuard.showForwardPopup(obj, () => {
+                this.cancelSelection();
+              });
+            }, {onClose: () => this.cancelSelection()});
           }, attachClickOptions);
         }
 

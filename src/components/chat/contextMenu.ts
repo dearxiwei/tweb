@@ -1,4 +1,5 @@
 import type {MyDocument} from '@appManagers/appDocsManager';
+import {runForwardAction} from '@/plugins/bridge';
 import type Chat from '@components/chat/chat';
 import IS_TOUCH_SUPPORTED from '@environment/touchSupport';
 import Modes from '@config/modes';
@@ -2663,8 +2664,9 @@ export default class ChatContextMenu {
     } else {
       const peerId = this.messagePeerId;
       const mids = this.isTargetAGroupedItem ? [this.mid] : await this.chat.getMidsByMid(peerId, this.mid);
-      hotReloadGuard.showForwardPopup({
-        [peerId]: mids
+      const peerIdMids = {[peerId]: mids};
+      runForwardAction(peerIdMids, () => {
+        hotReloadGuard.showForwardPopup(peerIdMids);
       });
     }
   };

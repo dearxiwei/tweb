@@ -1,4 +1,5 @@
 import EmptyListLoader from '@helpers/emptyListLoader';
+import {runForwardAction} from '@/plugins/bridge';
 import mediaSizes from '@helpers/mediaSizes';
 import {Photo, Document} from '@layer';
 import AppMediaViewerBase from '@components/mediaViewer/base';
@@ -68,11 +69,12 @@ export default class AppMediaViewerStatic extends AppMediaViewerBase<never, 'for
   onForwardClick = () => {
     const target = this.target;
     if(target.mid) {
-      hotReloadGuard.showForwardPopup({
-        [target.peerId]: [target.mid]
-      }, undefined, undefined, () => {
-        return this.close();
-      });
+      const peerIdMids = {[target.peerId]: [target.mid]};
+      runForwardAction(peerIdMids, () => {
+        hotReloadGuard.showForwardPopup(peerIdMids, undefined, undefined, () => {
+          return this.close();
+        });
+      }, {onClose: () => this.close()});
     }
   };
 

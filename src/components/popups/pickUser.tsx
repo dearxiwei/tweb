@@ -54,6 +54,8 @@ export type PopupPickUserOptions = Modify<ConstructorParameters<typeof AppSelect
   middleware?: never,
   titleLangKey: LangPackKey,
   titleLangArgs?: FormatterArguments,
+  /** literal title, shown instead of the language key (a plugin's mode name) */
+  titleText?: string,
   initial?: PeerId[],
   prependPeerIds?: PeerId[],
   useTopics?: boolean,
@@ -624,7 +626,9 @@ export default function showPickUserPopup(options: PopupPickUserOptions) {
             canGoBack={canGoBack()}
             onBackClick={onBackClick}
           />
-          <PopupElement.Title title={options.titleLangArgs ? i18n(options.titleLangKey, options.titleLangArgs) : options.titleLangKey} />
+          <PopupElement.Title title={options.titleText ? true : options.titleLangArgs ? i18n(options.titleLangKey, options.titleLangArgs) : options.titleLangKey}>
+            {options.titleText ? <span>{options.titleText}</span> : undefined}
+          </PopupElement.Title>
           {/* 'hidden' is the only mode where multiselect is available but off — 'disabled' has none
               to offer and 'enabled' is already selecting, so the button belongs to that state alone */}
           <Show when={multiSelectMode() === 'hidden'}>

@@ -19,6 +19,7 @@ import {AppArchivedTab} from '@components/solidJsTabs/tabs';
 import createNewGroupTab from '@components/sidebarLeft/tabs/createNewGroupTab';
 import I18n, {i18n, LangPackKey} from '@lib/langPack';
 import ButtonMenu, {ButtonMenuItemOptions, ButtonMenuItemOptionsVerifiable} from '@components/buttonMenu';
+import {getPluginMenuItems, isToolMenuEntryHidden, reportToolMenuEntries, type PluginMenuItem, type ToolMenuEntry} from '@/plugins/menu';
 import {IS_APPLE, IS_MOBILE_SAFARI} from '@environment/userAgent';
 import appNavigationController, {NavigationItem} from '@components/appNavigationController';
 import findUpClassName from '@helpers/dom/findUpClassName';
@@ -716,6 +717,7 @@ export class AppSidebarLeft extends SidebarSlider {
     }
 
     const btnArchive: typeof menuButtons[0] = {
+      id: 'archive',
       icon: 'archive',
       text: 'ArchivedChats',
       onClick: () => {
@@ -742,6 +744,9 @@ export class AppSidebarLeft extends SidebarSlider {
       },
       createSubmenu: (args) => this.createMoreSubmenu(args, closeTabsBefore)
     });
+    // createSubmenuTrigger assigns its own numeric id; use a stable one for the
+    // plugin menu-entry registry.
+    moreSubmenu.id = 'more';
 
     const newSubmenu = createSubmenuTrigger({
       options: {
@@ -752,8 +757,10 @@ export class AppSidebarLeft extends SidebarSlider {
       },
       createSubmenu: () => this.createNewChatsSubmenu()
     });
+    newSubmenu.id = 'new';
 
     const menuButtons: (ButtonMenuItemOptions & {verify?: () => boolean | Promise<boolean>})[] = [{
+      id: 'add-account',
       icon: 'plus',
       text: 'MultiAccount.AddAccount',
       onClick: this.addAccount,
@@ -762,6 +769,7 @@ export class AppSidebarLeft extends SidebarSlider {
         return totalAccounts < MAX_ACCOUNTS && !!(await AccountController.getFreeAccountNumber());
       }
     }, newSubmenu, {
+      id: 'saved',
       icon: 'savedmessages',
       text: 'SavedMessages',
       onClick: () => {
@@ -773,6 +781,7 @@ export class AppSidebarLeft extends SidebarSlider {
       },
       separator: true
     }, btnArchive, {
+      id: 'stories',
       icon: 'stories',
       text: 'MyStories.Title',
       onClick: () => {
@@ -782,10 +791,12 @@ export class AppSidebarLeft extends SidebarSlider {
       },
       verify: () => !TEST_NO_STORIES
     }, {
+      id: 'contacts',
       icon: 'user',
       text: 'Contacts',
       onClick: onContactsClick
     }, {
+      id: 'wallet',
       icon: 'wallet',
       text: 'WalletAttachMoney',
       new: true,
@@ -794,6 +805,7 @@ export class AppSidebarLeft extends SidebarSlider {
       },
       verify: async() => isWalletReleased() && isWalletAvailable(await apiManagerProxy.getAppConfig())
     }, {
+      id: 'calls',
       icon: 'phone',
       text: 'Calls',
       onClick: () => {
@@ -816,6 +828,78 @@ export class AppSidebarLeft extends SidebarSlider {
 
     const filteredButtons = menuButtons.filter(Boolean);
     const filteredButtonsSliced = filteredButtons.slice();
+
+    // Plugin entries go into the same array the native rows use, so ButtonMenu
+    // renders them with the menu's own markup and styles. onOpenBefore rebuilds
+    // the array from a snapshot, so this runs after that rebuild.
+    const pluginMenuItems = new Set<ButtonMenuItemOptionsVerifiable>();
+    const syncPluginMenuItems = () => {
+      // Only the top-left tools menu; the folders sidebar has its own copy.
+      if(mountTo) return;
+
+      for(let i = filteredButtons.length - 1; i >= 0; i--) {
+        if(pluginMenuItems.has(filteredButtons[i])) filteredButtons.splice(i, 1);
+      }
+      pluginMenuItems.clear();
+
+      const items = getPluginMenuItems();
+      if(!items.length) return;
+      const settingsIndex = filteredButtons.findIndex((button) => button.id === 'settings');
+      const at = settingsIndex >= 0 ? settingsIndex : filteredButtons.length;
+      filteredButtons.splice(at, 0, ...items);
+      for(const item of items) pluginMenuItems.add(item);
+    };
+
+    // Menu labels for submenu triggers come as an element holding the text plus a
+    // `tgico` arrow (a private-use glyph). textContent would carry that glyph and
+    // render as a tofu box in the settings page, so the icons are dropped.
+    const textFromRegularText = (value: any): string => {
+      if(typeof value === 'string') return value;
+      if(value && typeof value.cloneNode === 'function') {
+        const clone = value.cloneNode(true);
+        clone.querySelectorAll?.('[class*="tgico"]').forEach((el: Element) => el.remove());
+        return (clone.textContent || '').replace(/[\uE000-\uF8FF\uFFFC\uFFFD]/g, '').trim();
+      }
+      return '';
+    };
+
+    const describeToolMenuEntries = (buttons: ButtonMenuItemOptionsVerifiable[]): ToolMenuEntry[] => {
+      return buttons.map((button) => {
+        let label = '';
+        if(button.text) {
+          try {
+            label = I18n.format(button.text, true);
+          } catch(e) {
+            label = String(button.text);
+          }
+        } else if(button.regularText) {
+          label = textFromRegularText(button.regularText);
+        }
+
+        return {
+          id: button.id != null ? String(button.id) : '',
+          label,
+          icon: typeof button.icon === 'string' ? button.icon : undefined,
+          hideable: (button as PluginMenuItem).hideable !== false
+        };
+      }).filter((entry) => !!entry.id);
+    };
+
+    const filterHiddenToolMenuItems = (buttons: ButtonMenuItemOptionsVerifiable[]) => {
+      for(let i = buttons.length - 1; i >= 0; i--) {
+        const button = buttons[i];
+        const id = button.id != null ? String(button.id) : '';
+        if(id && (button as PluginMenuItem).hideable !== false && isToolMenuEntryHidden(id)) {
+          buttons.splice(i, 1);
+        }
+      }
+    };
+
+    if(!mountTo) {
+      syncPluginMenuItems();
+      reportToolMenuEntries(describeToolMenuEntries(filteredButtons));
+    }
+
     const buttonMenuToggle = ButtonMenuToggle({
       direction: 'bottom-right',
       buttons: filteredButtons,
@@ -835,6 +919,7 @@ export class AppSidebarLeft extends SidebarSlider {
         }).map((attachMenuBot) => {
           const icon = getAttachMenuBotIcon(attachMenuBot);
           const button: typeof buttons[0] = {
+            id: 'bot-' + attachMenuBot.bot_id,
             regularText: wrapEmojiText(attachMenuBot.short_name),
             onClick: () => {
               appImManager.openWebApp({
@@ -877,6 +962,7 @@ export class AppSidebarLeft extends SidebarSlider {
           if(accountNumber === getCurrentAccount()) {
             const user = await managers.appUsersManager.getSelf();
             accountButtons.push({
+              id: 'account-' + accountNumber,
               avatarInfo: {
                 accountNumber: getCurrentAccount(),
                 peerId: rootScope.myId.toPeerId(),
@@ -905,6 +991,7 @@ export class AppSidebarLeft extends SidebarSlider {
             }
 
             accountButtons.push({
+              id: 'account-' + accountNumber,
               avatarInfo: {
                 accountNumber,
                 peerId,
@@ -926,6 +1013,11 @@ export class AppSidebarLeft extends SidebarSlider {
         buttons.splice(0, 0, ...accountButtons);
 
         filteredButtons.splice(0, filteredButtons.length, ...buttons);
+        if(!mountTo) {
+          syncPluginMenuItems();
+          reportToolMenuEntries(describeToolMenuEntries(filteredButtons));
+          filterHiddenToolMenuItems(filteredButtons);
+        }
       },
       onOpen: () => {
         moreSubmenu.onOpen();

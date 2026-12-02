@@ -9,6 +9,7 @@ import type {BubbleElementAddons} from '@components/chat/types';
 import IS_TOUCH_SUPPORTED from '@environment/touchSupport';
 import {logger} from '@lib/logger';
 import rootScope from '@lib/rootScope';
+import {runForwardAction} from '@/plugins/bridge';
 import BubbleGroups from '@components/chat/bubbleGroups';
 import createDateBubble from '@components/chat/dateBubble';
 import showDatePickerPopup from '@components/popups/datePicker';
@@ -4654,8 +4655,11 @@ export default class ChatBubbles {
         return;
       } else if(target.classList.contains('forward')) {
         const message = this.chat.getMessage(bubbleFullMid);
-        hotReloadGuard.showForwardPopup({
+        const peerIdMids = {
           [this.peerId]: await this.managers.appMessagesManager.getMidsByMessage(message)
+        };
+        runForwardAction(peerIdMids, () => {
+          hotReloadGuard.showForwardPopup(peerIdMids);
         });
         // appSidebarRight.forwardTab.open([mid]);
         return;

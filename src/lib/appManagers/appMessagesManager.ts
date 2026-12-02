@@ -108,7 +108,7 @@ import RepayRequestHandler, {RepayRequest} from '@appManagers/utils/repayRequest
 import getPhotoInput from '@appManagers/utils/photos/getPhotoInput';
 import {increment, MonoforumDialog} from '@lib/storages/monoforumDialogs';
 import formatStarsAmount from '@appManagers/utils/payments/formatStarsAmount';
-import {makeMessageMediaInputForSuggestedPost} from '@appManagers/utils/messages/makeMessageMediaInput';
+import {makeMessageMediaInput, makeMessageMediaInputForSuggestedPost} from '@appManagers/utils/messages/makeMessageMediaInput';
 import createObservedState, {wrapObject} from '@helpers/createObservedState';
 import createHistoryStorage, {createHistoryStorageSearchSlicedArray} from '@appManagers/utils/messages/createHistoryStorage';
 import {isTempId} from '@appManagers/utils/messages/isTempId';
@@ -6426,6 +6426,204 @@ export class AppMessagesManager extends AppManager {
     log('invoke', method, params);
 
     return promise;
+  }
+
+  /**
+   * Send the messages as new messages: the official copy form (Bot API copyMessages), with no
+   * `fwd_from` and no link to the origin. Albums stay grouped, one `messages.sendMultiMedia`
+   * per `grouped_id`. A failure is thrown, never turned into an attributed forward.
+   */
+  public async copyMessagesToPeer({
+    peerId,
+    threadId,
+    fromPeerIdMids,
+    scheduleDate,
+    silent
+  }: {
+    peerId: PeerId,
+    threadId?: number,
+    fromPeerIdMids: {[fromPeerId: PeerId]: number[]},
+    scheduleDate?: number,
+    silent?: boolean
+  }) {
+    const common = {peerId, threadId, scheduleDate, silent};
+    const inputPeer = this.appPeersManager.getInputPeerById(peerId);
+    const replyTo: InputReplyTo = threadId ? {
+      _: 'inputReplyToMessage',
+      reply_to_msg_id: threadId,
+      pFlags: {}
+    } : undefined;
+
+    // a cached media's file_reference may be stale: ask the server once more
+    const refreshInputMedia = async(inputMedia: InputMedia) => {
+      try {
+        const uploaded = await this.apiManager.invokeApi('messages.uploadMedia', {
+          peer: inputPeer,
+          media: inputMedia
+        });
+        return makeMessageMediaInput(uploaded);
+      } catch(err) {
+        this.log.error('copyMessagesToPeer: media reference refresh failed', err);
+        return undefined;
+      }
+    };
+
+    const makeAlbumInputs = (media: InputMedia[], captionMessage?: Message.message) => {
+      const inputs: InputSingleMedia[] = media.map((inputMedia) => ({
+        _: 'inputSingleMedia',
+        media: inputMedia,
+        random_id: randomLong(),
+        message: ''
+      }));
+      inputs[0].message = captionMessage?.message || '';
+      inputs[0].entities = captionMessage?.entities?.length ?
+        this.getInputEntities(captionMessage.entities) :
+        undefined;
+      return inputs;
+    };
+
+    const sendAlbum = async(inputs: InputSingleMedia[]) => {
+      const updates = await this.apiManager.invokeApi('messages.sendMultiMedia', {
+        peer: inputPeer,
+        multi_media: inputs,
+        reply_to: replyTo,
+        schedule_date: scheduleDate,
+        silent: silent || undefined
+      });
+      this.apiUpdatesManager.processUpdateMessage(updates);
+    };
+
+    const copyAlbum = async(messages: Message.message[]) => {
+      const media: InputMedia[] = [];
+      for(const message of messages) {
+        const inputMedia = makeMessageMediaInput(message.media);
+        if(!inputMedia) {
+          throw new Error('copyMessagesToPeer: unsupported album media');
+        }
+        media.push(inputMedia);
+      }
+
+      const captionMessage = messages.find((message) => message.message);
+      try {
+        await sendAlbum(makeAlbumInputs(media, captionMessage));
+        return;
+      } catch(err) {
+        this.log.error('copyMessagesToPeer: album copy failed, retrying with fresh references', err);
+      }
+
+      const refreshed = await Promise.all(media.map(refreshInputMedia));
+      if(refreshed.some((inputMedia) => !inputMedia)) {
+        throw new Error('copyMessagesToPeer: album media references unavailable');
+      }
+      await sendAlbum(makeAlbumInputs(refreshed as InputMedia[], captionMessage));
+    };
+
+    const copySingle = async(message: Message.message) => {
+      if(message.rich_message) {
+        try {
+          await this.sendText({
+            ...common,
+            text: message.message || '',
+            entities: message.entities,
+            richMessage: {
+              input: toInputRichMessage(message.rich_message),
+              output: message.rich_message
+            }
+          });
+          return;
+        } catch(err) {
+          this.log.error('copyMessagesToPeer: rich message copy failed', err);
+        }
+
+        // * still a copy, not a forward: the same text without the rich formatting
+        if(message.message) {
+          await this.sendText({
+            ...common,
+            text: message.message,
+            entities: message.entities
+          });
+          return;
+        }
+        throw new Error('copyMessagesToPeer: rich message could not be copied');
+      }
+
+      const media = message.media;
+      if(media && media._ !== 'messageMediaWebPage') {
+        const inputMedia = makeMessageMediaInput(media);
+        if(!inputMedia) {
+          // polls, geo, dice and the like have no direct input twin
+          throw new Error('copyMessagesToPeer: unsupported media');
+        }
+
+        const caption = message.message ? {message: message.message, entities: message.entities} : undefined;
+        try {
+          await this.sendOther({...common, inputMedia, caption});
+          return;
+        } catch(err) {
+          this.log.error('copyMessagesToPeer: media copy failed, retrying with fresh references', err);
+        }
+
+        if(inputMedia._ === 'inputMediaPhoto' || inputMedia._ === 'inputMediaDocument') {
+          const refreshed = await refreshInputMedia(inputMedia);
+          if(refreshed) {
+            await this.sendOther({...common, inputMedia: refreshed, caption});
+            return;
+          }
+        }
+        throw new Error('copyMessagesToPeer: media copy failed');
+      }
+
+      const text = message.message || '';
+      // * sendText returns without sending for empty text: never count that as copied
+      if(!text.trim()) {
+        throw new Error('copyMessagesToPeer: message has nothing to copy');
+      }
+      await this.sendText({
+        ...common,
+        text,
+        entities: message.entities
+      });
+    };
+
+    let sent = 0;
+    for(const fromPeerIdStr in fromPeerIdMids) {
+      const fromPeerId = fromPeerIdStr.toPeerId();
+      const messages = fromPeerIdMids[fromPeerIdStr]
+      .map((mid) => this.getMessageByPeer(fromPeerId, mid))
+      .filter((message): message is Message.message => !!message && message._ === 'message');
+
+      // albums stay albums: one sendMultiMedia per grouped_id
+      const albums = new Map<string, Message.message[]>();
+      const singles: Message.message[] = [];
+      for(const message of messages) {
+        if(message.grouped_id) {
+          const album = albums.get(message.grouped_id) || [];
+          album.push(message);
+          albums.set(message.grouped_id, album);
+        } else {
+          singles.push(message);
+        }
+      }
+
+      for(const album of albums.values()) {
+        if(album.length < 2) {
+          singles.push(...album);
+          continue;
+        }
+
+        await copyAlbum(album);
+        ++sent;
+      }
+
+      for(const message of singles) {
+        await copySingle(message);
+        ++sent;
+      }
+    }
+
+    if(!sent) {
+      throw new Error('copyMessagesToPeer: nothing was sent');
+    }
   }
 
   public async forwardMessagesInner(options: MessageForwardParams) {

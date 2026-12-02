@@ -1,4 +1,5 @@
 import type {MyDocument} from '@appManagers/appDocsManager';
+import {runForwardAction} from '@/plugins/bridge';
 import MEDIA_MIME_TYPES_SUPPORTED from '@environment/mediaMimeTypesSupport';
 import cancelEvent from '@helpers/dom/cancelEvent';
 import {attachClickEvent} from '@helpers/dom/clickEvent';
@@ -350,12 +351,12 @@ export default class AppMediaViewer extends AppMediaViewerBase<'caption', 'delet
   onForwardClick = () => {
     const target = this.target;
     if(target.mid) {
-      // appSidebarRight.forwardTab.open([target.mid]);
-      hotReloadGuard.showForwardPopup({
-        [target.peerId]: [target.mid]
-      }, () => {
-        return this.close();
-      });
+      const peerIdMids = {[target.peerId]: [target.mid]};
+      runForwardAction(peerIdMids, () => {
+        hotReloadGuard.showForwardPopup(peerIdMids, () => {
+          return this.close();
+        });
+      }, {onClose: () => this.close()});
     }
   };
 
@@ -428,11 +429,12 @@ export default class AppMediaViewer extends AppMediaViewerBase<'caption', 'delet
     const target = this.getMenuTarget();
     if(!target) return;
     this.getShownVideo()?.pause();
-    hotReloadGuard.showForwardPopup({
-      [target.peerId]: [target.mid]
-    }, () => {
-      return this.close();
-    }, undefined, undefined, undefined, this.shareAtTime);
+    const peerIdMids = {[target.peerId]: [target.mid]};
+    runForwardAction(peerIdMids, () => {
+      hotReloadGuard.showForwardPopup(peerIdMids, () => {
+        return this.close();
+      }, undefined, undefined, undefined, this.shareAtTime);
+    }, {onClose: () => this.close(), videoTimestamp: this.shareAtTime});
   };
 
   private getPhotoId({message, index}: AppMediaViewerTargetType) {

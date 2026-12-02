@@ -8,6 +8,7 @@
     "es6": true
   },
   "ignorePatterns": [
+    "plugins/**",
     ".claude/worktrees/**",
     ".pnpm-store/**",
     "src/vendor/**",
