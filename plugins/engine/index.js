@@ -15,6 +15,9 @@ import {ensureLumeCss, applyTheme, mountInto, createFloatingMenu} from './ui.js'
 import {builtinPlugins} from '../builtin/index.js';
 
 const ENABLED_KEY = 'tweb.plugins.enabled';
+// * what is off, not what is on: a plugin added later is on by default. The old key is
+// * read once for migrating, then dropped.
+const DISABLED_KEY = 'tweb.plugins.disabled';
 const OFF_KEY = 'tweb.plugins.off';
 
 const registry = new Map();
@@ -46,9 +49,20 @@ function readEnabled() {
   }
 }
 
+function readDisabled() {
+  try {
+    const raw = localStorage.getItem(DISABLED_KEY);
+    return raw == null ? null : new Set(JSON.parse(raw));
+  } catch(e) {
+    return null;
+  }
+}
+
 function persist() {
   if(!desired) return;
-  localStorage.setItem(ENABLED_KEY, JSON.stringify([...desired]));
+  const disabled = [...registry.keys()].filter((id) => !desired.has(id));
+  localStorage.setItem(DISABLED_KEY, JSON.stringify(disabled));
+  localStorage.removeItem(ENABLED_KEY);
 }
 
 function syncItems() {
@@ -388,10 +402,24 @@ export async function initPluginEngine(pluginHost) {
     registry.set(plugin.id, plugin);
   }
 
-  const stored = readEnabled();
+  const storedDisabled = readDisabled();
+  const legacyEnabled = readEnabled();
+  let disabled;
+  if(storedDisabled) {
+    disabled = storedDisabled;
+  } else if(legacyEnabled) {
+    // * migrating the old "enabled ids" list: anything missing was off, except a plugin
+    // * that says it is on by default (added after that list was written)
+    disabled = new Set([...registry.keys()].filter((id) => {
+      return !legacyEnabled.has(id) && !registry.get(id).defaultOn;
+    }));
+  } else {
+    disabled = new Set();
+  }
+
   desired = params.get('plugins') === '1' ?
     new Set(registry.keys()) :
-    (stored ?? new Set(registry.keys()));
+    new Set([...registry.keys()].filter((id) => !disabled.has(id)));
 
   // Required plugins are always on, whatever the saved switch state says.
   for(const plugin of registry.values()) {
@@ -412,6 +440,7 @@ export async function initPluginEngine(pluginHost) {
     toggle: (id) => setEnabled(id, !active.has(id)),
     reset: () => {
       localStorage.removeItem(ENABLED_KEY);
+      localStorage.removeItem(DISABLED_KEY);
       location.reload();
     },
     off: () => {

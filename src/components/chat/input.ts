@@ -2583,6 +2583,11 @@ export default class ChatInput {
       }
 
       this.channelMuteBtn.replaceChildren(i18n(muted ? 'ChatList.Context.Unmute' : 'ChatList.Context.Mute'));
+      // * the plate is showing Unmute, or just stopped: keep the plugin marker in step
+      this.chatInput.classList.toggle(
+        'channel-mute-plate-muted',
+        muted && !this.channelMuteBtn.classList.contains('hide')
+      );
     });
   }
 
@@ -3329,6 +3334,9 @@ export default class ChatInput {
       this.aiStyledContent = undefined;
       this.setAiSendStyleKey(this.getChatAiSendStyleKey());
 
+      // * marker for plugins: the composer is showing a muted channel's Unmute plate
+      this.chatInput.classList.remove('channel-mute-plate-muted');
+
       let haveSomethingInControl = false;
       if(this.chat && this.frozenBtn) {
         const good = !haveSomethingInControl && appConfig.freeze_since_date && !canSend;
@@ -3367,6 +3375,10 @@ export default class ChatInput {
           // the dialog_notify_settings listener -> updateChannelMuteButton().
           this.channelMuteBtn.replaceChildren(i18n(peerMuted ? 'ChatList.Context.Unmute' : 'ChatList.Context.Mute'));
         }
+
+        // * the plate is showing the Unmute action: a stable marker for plugins that
+        // * want the whole composer out of the way (the class does nothing by itself)
+        this.chatInput.classList.toggle('channel-mute-plate-muted', !!(good && showMute && peerMuted));
 
         // Channel "can't write" plate: write-in-direct (only when the channel
         // has a linked direct-messages chat) on the left, gift on the right.
