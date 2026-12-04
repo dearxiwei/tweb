@@ -78,6 +78,10 @@ req.pipe(proxyReq);
 
 缓存文件统一 `<sha256>.bin`，sidecar `<sha256>.json`；sha256 去重、原子写、容量上限按最旧清理。所有破坏性操作由 UI 二次确认。
 
+## 任务后台界面
+
+页面由 Vue 3 + Lume 组件渲染（`AppBar`/`AppTabs`/`AppCard`/`AppButton`/`AppTag`/`AppProgress`/`AppListItem`/`AppSwitch`/`AppInput`/`AppSelect`/`AppEmpty`/`AppSheet`/`AppToastHost`/`AppDialogHost`，确认与 toast 也用 Lume 的命令式接口）；`ui/lume.js`、`ui/lume.css`、`ui/vue.js` 随二进制一起嵌入，不需要外网依赖。
+
 ## 与 tweb 的分工
 
 - 页面：选择消息/相册、下载媒体（`appDownloadManager`）、回读缓存、上传发送（`sendFile`/`sendGrouped`/`sendText`）、任务执行器（claim/心跳/暂停/失败回报）。

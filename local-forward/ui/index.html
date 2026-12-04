@@ -4,33 +4,49 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>本地转发 · 任务后台</title>
-  <link rel="stylesheet" href="./style.css">
+  <link rel="stylesheet" href="./lume.css">
+  <script type="importmap">{"imports":{"vue":"./vue.js"}}</script>
+  <style>
+    html, body { margin: 0; min-height: 100%; }
+    body {
+      background: var(--lume-bg);
+      color: var(--lume-text);
+      font: var(--lume-font) / 1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif;
+      padding-bottom: env(safe-area-inset-bottom);
+    }
+    .lf-shell { max-width: 1080px; margin: 0 auto; }
+    .lf-main { padding: 14px 16px 48px; display: flex; flex-direction: column; gap: 12px; }
+    .lf-stats { display: flex; gap: 6px; flex-wrap: wrap; }
+    .lf-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .lf-title { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .lf-target { color: var(--lume-muted); font-size: var(--lume-font-sm); margin-left: auto; }
+    .lf-meta { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 8px; color: var(--lume-muted); font-size: var(--lume-font-sm); }
+    .lf-error { color: var(--lume-danger, #d64545); }
+    .lf-progress { margin-top: 10px; }
+    .lf-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+    .lf-filters { display: flex; gap: 8px; flex-wrap: wrap; align-items: flex-end; }
+    .lf-filters > * { flex: 1 1 150px; }
+    .lf-filters .lf-filter-btn { flex: 0 0 auto; }
+    .lf-list { display: flex; flex-direction: column; gap: 10px; }
+    .lf-stack { display: flex; flex-direction: column; gap: 10px; }
+    .lf-mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; word-break: break-all; }
+    .lf-muted { color: var(--lume-muted); }
+    .lf-small { font-size: var(--lume-font-sm); }
+    .lf-log { display: flex; gap: 8px; font-size: 12px; color: var(--lume-muted); padding: 3px 0; }
+    .lf-log time { flex: 0 0 auto; font-family: ui-monospace, monospace; }
+    .lf-picker-list { display: flex; flex-direction: column; gap: 2px; max-height: 44vh; overflow: auto; }
+    .lf-picker-dir { display: flex; align-items: center; gap: 8px; padding: 8px 6px; border-radius: 10px; cursor: pointer; }
+    .lf-picker-dir:hover { background: var(--lume-surface-2); }
+    .lf-picker-dir .lf-warn { margin-left: auto; color: var(--lume-warning, #c98216); font-size: 11px; }
+    .lf-crumbs { display: flex; gap: 8px; flex-wrap: wrap; color: var(--lume-muted); font-size: var(--lume-font-sm); align-items: center; }
+    .lf-crumbs a { color: var(--lume-primary); cursor: pointer; }
+    .lf-sheet-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
+    .lf-sheet-actions .lf-grow { flex: 1; }
+    .lf-note { color: var(--lume-muted); font-size: var(--lume-font-sm); line-height: 1.55; }
+  </style>
 </head>
 <body>
-  <header class="top">
-    <div class="brand">
-      <div class="logo">LF</div>
-      <div>
-        <h1>本地转发</h1>
-        <div class="sub" id="rootPath">—</div>
-      </div>
-    </div>
-    <div class="stats" id="stats"></div>
-  </header>
-
-  <nav class="tabs" id="tabs">
-    <button data-tab="queue" class="active">队列</button>
-    <button data-tab="history">历史</button>
-    <button data-tab="cache">缓存</button>
-    <button data-tab="settings">设置</button>
-  </nav>
-
-  <main id="content"></main>
-
-  <div id="overlay" class="overlay hidden">
-    <div class="modal" id="modal"></div>
-  </div>
-
-  <script src="./app.js"></script>
+  <div id="app"></div>
+  <script type="module" src="./app.js"></script>
 </body>
 </html>
