@@ -9,6 +9,9 @@ import {h, reactive} from 'vue';
 import {AppButton, AppListItem, AppSwitch} from '../../vendor/lume/dist/lume.js';
 
 const CSS = `
+/* the chat selection plate keeps Forward and the plugin buttons in one right slot */
+.selection-container-right{display:flex;align-items:center;gap:.5rem;flex:0 0 auto}
+.selection-container-right .btn-icon{flex:0 0 auto}
 .local-forward-settings{flex:1;display:flex;flex-direction:column;min-height:0}
 .local-forward-settings__list{flex:1;min-height:0;overflow:auto}
 .local-forward-settings__foot{padding-top:10px}

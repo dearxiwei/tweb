@@ -1323,11 +1323,28 @@ export default class ChatSelection extends AppSelection {
           }, attachClickOptions);
         }
 
+        // * plugin buttons ride next to Forward in the same right slot
+        const pluginButtons = getSelectionButtons().map((item) => {
+          const btn = ButtonIcon(`${item.icon} plugin-selection-${item.id}`, {ariaLabel: 'Forward'});
+          btn.setAttribute('aria-label', item.label);
+          btn.classList.add('plugin-selection-button');
+          attachClickEvent(btn, (e) => item.onClick(e), attachClickOptions);
+          return btn;
+        });
+
+        let rightSlot = rightButton;
+        if(pluginButtons.length) {
+          const wrap = document.createElement('div');
+          wrap.classList.add('selection-container-right');
+          wrap.append(rightButton, ...pluginButtons);
+          rightSlot = wrap;
+        }
+
         this.selectionContainer = ChatInputPlate({
           class: 'selection-container',
           left: this.selectionDeleteBtn,
           center: countButton,
-          right: rightButton
+          right: rightSlot
         }) as HTMLElement;
       }
 

@@ -12,7 +12,7 @@
  * forward and other toolbar buttons go missing.
  */
 const CSS = `
-html:not(.plugin-selection-active) .chat-input.channel-mute-plate-muted {
+html:not(.plugin-selection-active) .chat-input.channel-mute-plate-muted:not(.is-selecting) {
   display: none !important;
 }
 /* keep every toolbar button visible next to the growing selection count */
@@ -37,7 +37,7 @@ export default {
     const sync = () => {
       root.classList.toggle(
         'plugin-selection-active',
-        !!document.querySelector('.search-super-selection-container')
+        !!document.querySelector('.search-super-selection-container, .chat-input.is-selecting')
       );
     };
 
