@@ -78,7 +78,8 @@ export async function initPlugins(): Promise<void> {
     localForward: {
       start: () => import('@/localForward').then((m) => m.start()),
       startRunner: () => import('@/localForward').then((m) => m.startRunner()),
-      stopRunner: () => import('@/localForward').then((m) => m.stopRunner())
+      stopRunner: () => import('@/localForward').then((m) => m.stopRunner()),
+      openMessage: (peerId: string, messageId: number) => import('@/localForward').then((m) => m.openMessage(peerId, messageId))
     },
     addForwardInterceptor(fn: ForwardInterceptor) {
       return addForwardInterceptor(fn);

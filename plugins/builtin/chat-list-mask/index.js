@@ -129,19 +129,24 @@ export default {
       // * the latest message is hidden for Saved Messages too, just not for
       // * Telegram's service chat
       const subtitledRow = '.chatlist-chat:not([data-peer-id="777000"])';
+      // * only the main chat list and the archive list: the forward target
+      // * picker draws the same rows inside its popup and must stay readable
+      const inLists = (rowSelector, suffix) => {
+        return `#chatlist-container ${rowSelector} ${suffix}, #chats-archived-container ${rowSelector} ${suffix}`;
+      };
       if(settings.hideTitles) {
         rules.push(
-          `${titledRow} .dialog-title .user-title .peer-title{visibility:hidden!important}`,
+          inLists(titledRow, '.dialog-title .user-title .peer-title') + '{visibility:hidden!important}',
           // * the mute glyph sits after the title, a lone marker once the name
           // * is gone, so it goes with the name
-          `${titledRow} .dialog-title .user-title .dialog-muted-icon{display:none!important}`
+          inLists(titledRow, '.dialog-title .user-title .dialog-muted-icon') + '{display:none!important}'
         );
       }
       if(settings.hideSubtitles) {
         rules.push(
-          `${subtitledRow} .dialog-subtitle .dialog-subtitle-span{visibility:hidden!important}`,
+          inLists(subtitledRow, '.dialog-subtitle .dialog-subtitle-span') + '{visibility:hidden!important}',
           // * the Archived Chats entry draws its own subtitle row
-          'archive-dialog .row-subtitle-row{visibility:hidden!important}'
+          '#chatlist-container archive-dialog .row-subtitle-row{visibility:hidden!important}'
         );
       }
       if(settings.fakeAvatars) {
@@ -186,6 +191,12 @@ export default {
 
     const processRow = (row) => {
       if(!settings.fakeAvatars || !row.isConnected) return;
+      // * pickers and other lists reuse .chatlist-chat; only the chat list
+      // * itself (and the archive list) gets the mask
+      if(!row.closest('#chatlist-container') && !row.closest('#chats-archived-container')) {
+        clearRow(row);
+        return;
+      }
 
       const avatar = row.querySelector('.dialog-avatar');
       if(!avatar || skipRow(row, avatar)) {

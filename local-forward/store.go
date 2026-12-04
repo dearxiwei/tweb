@@ -745,12 +745,15 @@ func (s *Server) removeTaskCache(t *Task) {
 
 var errNotFound = fmt.Errorf("not found")
 
-func (s *TaskStore) setItemCache(id string, index int, cacheID string) {
+func (s *TaskStore) setItemCache(id string, index int, cacheID string, size int64) {
 	s.update(id, func(t *Task) bool {
 		if t.Status != statusRunning || index < 0 || index >= len(t.Items) {
 			return false
 		}
 		t.Items[index].CacheID = cacheID
+		if size > 0 {
+			t.Items[index].Size = size
+		}
 		t.log("cache", fmt.Sprintf("item %d cached as %s", index, cacheID))
 		return true
 	})

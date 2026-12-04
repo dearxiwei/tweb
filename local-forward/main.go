@@ -444,6 +444,7 @@ func taskSummary(t *Task) map[string]any {
 		"items":        t.Items,
 		"text":         t.Text,
 		"sentIds":      t.SentIDs,
+		"options":      t.Options,
 	}
 }
 
@@ -536,7 +537,11 @@ func (s *Server) handleTaskItem(w http.ResponseWriter, r *http.Request) {
 			index = int(v)
 		}
 		cacheID, _ := body["cacheId"].(string)
-		s.tasks.setItemCache(id, index, cacheID)
+		size := int64(0)
+		if v, ok := body["size"].(float64); ok {
+			size = int64(v)
+		}
+		s.tasks.setItemCache(id, index, cacheID, size)
 	case "complete":
 		sent := []int64{}
 		if arr, ok := body["sentIds"].([]any); ok {

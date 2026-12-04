@@ -6,6 +6,7 @@ import appDownloadManager from '@lib/appDownloadManager';
 import apiManagerProxy from '@lib/apiManagerProxy';
 import showPickUserPopup from '@components/popups/pickUser';
 import {toast} from '@components/toast';
+import getServerMessageId from '@appManagers/utils/messageId/getServerMessageId';
 import type {Document, Message, MessageEntity, Photo} from '@layer';
 
 const API = '/local-forward/api';
@@ -34,6 +35,9 @@ async function api(path: string, options: {method?: string, body?: any} = {}) {
 type MediaInfo = {
   kind: 'photo' | 'video' | 'document',
   media: Photo.photo | Document.document,
+  // a photo is downloaded by size: without one getPhotoDownloadOptions throws
+  // photoSizeEmpty, so the largest photoSize comes along with the media
+  photoSize?: any,
   mime: string,
   fileName: string,
   width: number,
@@ -50,23 +54,23 @@ function getMediaInfo(message: any): MediaInfo | null | undefined {
   if(media._ === 'messageMediaPhoto') {
     const photo = media.photo;
     if(!photo || photo._ !== 'photo') return null;
-    // * the local echo needs real dimensions; without them the bubble falls
-    // * back to photoSizeEmpty
-    let width = 0, height = 0;
+    // * downloadMedia needs the size to fetch: a photo passed without one
+    // * throws photoSizeEmpty. The largest real size is also what the local
+    // * echo needs for its bubble, so one pick serves both.
+    let photoSize: any;
     for(const size of (photo.sizes || []) as any[]) {
+      if(size._ !== 'photoSize' && size._ !== 'photoSizeProgressive') continue;
       if(!size.w || !size.h) continue;
-      if(size.w * size.h > width * height) {
-        width = size.w;
-        height = size.h;
-      }
+      if(!photoSize || size.w * size.h > photoSize.w * photoSize.h) photoSize = size;
     }
     return {
       kind: 'photo',
       media: photo,
+      photoSize,
       mime: 'image/jpeg',
       fileName: withExtension(`photo_${message.mid}`, 'image/jpeg'),
-      width,
-      height,
+      width: photoSize?.w || 0,
+      height: photoSize?.h || 0,
       duration: 0,
       isAnimated: false
     };
@@ -263,7 +267,12 @@ export async function start(): Promise<void> {
       sourceTitle: peerTitle(peerId),
       groupedId: batch.groupedId,
       targetPeerId: String(target.peerId),
-      options: {videoQuality: 'lowest', deleteCacheAfterSend: false, targetThreadId: target.threadId || 0},
+      options: {
+        videoQuality: 'lowest',
+        deleteCacheAfterSend: false,
+        targetThreadId: target.threadId || 0,
+        targetTitle: peerTitle(target.peerId)
+      },
       items
     });
   }
@@ -339,8 +348,39 @@ function progress(taskId: string, stage: string, value: number, message?: string
   void api(`/tasks/${taskId}/progress`, {method: 'POST', body: {stage, progress: value, message}}).catch(() => {});
 }
 
+async function readImageSize(blob: Blob): Promise<{width: number, height: number} | undefined> {
+  try {
+    if(typeof createImageBitmap === 'function') {
+      const bitmap = await createImageBitmap(blob);
+      const size = {width: bitmap.width, height: bitmap.height};
+      bitmap.close?.();
+      if(size.width && size.height) return size;
+    }
+  } catch(e) {
+    // * fall through to an <img>
+  }
+
+  try {
+    const url = URL.createObjectURL(blob);
+    const image = new Image();
+    const size = await new Promise<{width: number, height: number} | undefined>((resolve) => {
+      image.onload = () => resolve({width: image.naturalWidth, height: image.naturalHeight});
+      image.onerror = () => resolve(undefined);
+      image.src = url;
+    });
+    URL.revokeObjectURL(url);
+    return size && size.width && size.height ? size : undefined;
+  } catch(e) {
+    return;
+  }
+}
+
 async function download(info: MediaInfo): Promise<Blob> {
-  const promise: any = appDownloadManager.downloadMedia({media: info.media});
+  const promise: any = appDownloadManager.downloadMedia({
+    media: info.media,
+    // a photo is fetched by size; documents pick their own when thumb is unset
+    thumb: info.kind === 'photo' ? info.photoSize : undefined
+  } as any);
   currentDownload = promise;
   try {
     return await promise;
@@ -403,7 +443,11 @@ async function execute(task: any, version: number) {
 
       const entry = await uploadCache(blob, item, task.id);
       cacheIds[i] = entry.id;
-      await api(`/tasks/${task.id}/item`, {method: 'POST', body: {index: i, cacheId: entry.id}});
+      await api(`/tasks/${task.id}/item`, {method: 'POST', body: {
+        index: i,
+        cacheId: entry.id,
+        size: entry.size || blob.size
+      }});
       ++doneMedia;
       progress(task.id, 'cache', Math.round((doneMedia / mediaCount) * 70), '已缓存 ' + (info.fileName || info.kind));
     }
@@ -416,77 +460,139 @@ async function execute(task: any, version: number) {
     const textItems = items.filter((item) => item.kind === 'text');
     const sentIds: number[] = [];
 
-    if(mediaItems.length) {
-      progress(task.id, 'upload', 80, '上传并发送');
+    // * what sendFile gives back is the local echo: its id is temporary. The
+    // * manager names the real id in `message_sent`, keyed by the random id the
+    // * echo was made with. Track sends that way and keep the *server* id — a
+    // * channel's internal id is offset and would jump to the wrong message.
+    const waitingRandomIds = new Set<string>();
+    const waitingTempIds = new Set<number>();
+    const sendErrors = new Map<number, string>();
+    const onMessageSent = (e: any) => {
+      const randomId = e?.tempMessage?.random_id;
+      if(randomId == null || !waitingRandomIds.has(String(randomId))) return;
+      waitingRandomIds.delete(String(randomId));
+      if(typeof e.mid === 'number') sentIds.push(getServerMessageId(e.mid));
+    };
+    const onMessageError = (e: any) => {
+      if(e?.tempId != null && waitingTempIds.has(e.tempId)) {
+        sendErrors.set(e.tempId, String((e.error && (e.error.type || e.error.message)) || '发送失败'));
+      }
+    };
+    const trackMessage = (message: any) => {
+      if(!message?.random_id) return;
+      waitingRandomIds.add(String(message.random_id));
+      if(message.id != null) waitingTempIds.add(message.id);
+      if(message.mid != null) waitingTempIds.add(message.mid);
+    };
+    // * sendGrouped gives back nothing that names its messages, but every one of
+    // * them is appended to the chat's history while the call runs
+    const captureAppends = async<T>(fn: () => Promise<T>): Promise<T> => {
+      const appended: any[] = [];
+      const onAppend = (e: any) => {
+        if(e?.storageKey !== targetPeerId + '_history') return;
+        const message = e.message;
+        if(!message || !message.pFlags?.out || !message.random_id) return;
+        appended.push(message);
+        // * tracked at once: a send may be confirmed while the call still runs
+        trackMessage(message);
+      };
 
-      const details = [];
-      for(const {item, index} of mediaItems) {
-        const blob = await readCache(cacheIds[index]);
-        if(!alive()) return;
+      rootScope.addEventListener('history_append' as any, onAppend as any);
+      try {
+        return await fn();
+      } finally {
+        rootScope.removeEventListener('history_append' as any, onAppend as any);
+        appended.forEach(trackMessage);
+      }
+    };
 
-        // * a photo without cached sizes still needs real dimensions for the
-        // * local echo (otherwise it becomes photoSizeEmpty)
-        if(item.kind === 'photo' && (!item.width || !item.height) && typeof createImageBitmap === 'function') {
-          try {
-            const bitmap = await createImageBitmap(blob);
-            item.width = bitmap.width;
-            item.height = bitmap.height;
-            bitmap.close?.();
-          } catch(e) {
-            // * let tweb fall back to its own handling
+    rootScope.addEventListener('message_sent' as any, onMessageSent as any);
+    rootScope.addEventListener('message_error' as any, onMessageError as any);
+
+    try {
+      if(mediaItems.length) {
+        progress(task.id, 'upload', 80, '上传并发送');
+
+        const details = [];
+        for(const {item, index} of mediaItems) {
+          const blob = await readCache(cacheIds[index]);
+          if(!alive()) return;
+
+          // * a photo without cached sizes still needs real dimensions for the
+          // * local echo (otherwise it becomes photoSizeEmpty)
+          if(item.kind === 'photo' && (!item.width || !item.height)) {
+            const size = await readImageSize(blob);
+            if(size) {
+              item.width = size.width;
+              item.height = size.height;
+            }
           }
+
+          const file = new File([blob], item.fileName || 'file', {type: item.mime || blob.type || 'application/octet-stream'});
+          details.push({
+            file,
+            width: item.width || undefined,
+            height: item.height || undefined,
+            duration: item.duration || undefined,
+            isAnimated: !!item.isAnimated
+          });
         }
 
-        const file = new File([blob], item.fileName || 'file', {type: item.mime || blob.type || 'application/octet-stream'});
-        details.push({
-          file,
-          width: item.width || undefined,
-          height: item.height || undefined,
-          duration: item.duration || undefined,
-          isAnimated: !!item.isAnimated
-        });
-      }
+        const captionItem = mediaItems.find(({item}) => item.caption)?.item;
+        const caption = captionItem?.caption || '';
+        const entities: MessageEntity[] = captionItem?.entities || [];
 
-      const captionItem = mediaItems.find(({item}) => item.caption)?.item;
-      const caption = captionItem?.caption || '';
-      const entities: MessageEntity[] = captionItem?.entities || [];
-
-      if(details.length === 1) {
-        const result: any = await managers.appMessagesManager.sendFile({
-          peerId: targetPeerId,
-          threadId: targetThreadId,
-          isMedia: true,
-          ...details[0],
-          caption,
-          entities
-        });
-        if(result?.message?.id) sentIds.push(result.message.id);
-      } else {
-        const results: any[] = await managers.appMessagesManager.sendGrouped({
-          peerId: targetPeerId,
-          threadId: targetThreadId,
-          isMedia: true,
-          sendFileDetails: details,
-          caption,
-          entities
-        }) as any;
-        for(const result of results || []) {
-          if(result?.message?.id) sentIds.push(result.message.id);
+        if(details.length === 1) {
+          const result: any = await managers.appMessagesManager.sendFile({
+            peerId: targetPeerId,
+            threadId: targetThreadId,
+            isMedia: true,
+            ...details[0],
+            caption,
+            entities
+          });
+          trackMessage(result?.message);
+        } else {
+          await captureAppends(() => managers.appMessagesManager.sendGrouped({
+            peerId: targetPeerId,
+            threadId: targetThreadId,
+            isMedia: true,
+            sendFileDetails: details,
+            caption,
+            entities
+          }));
         }
       }
-    }
 
-    for(const item of textItems) {
+      for(const item of textItems) {
+        if(!alive()) return;
+        await captureAppends(() => managers.appMessagesManager.sendText({
+          peerId: targetPeerId,
+          threadId: targetThreadId,
+          text: item.caption || '',
+          entities: item.entities || []
+        }));
+      }
+
+      // * a single file's sendFile returns before its upload is on the wire:
+      // * wait for the manager to name each message, so the task only completes
+      // * once they are really sent and can be jumped to
+      const deadline = Date.now() + 15 * 60e3;
+      while(alive() && waitingRandomIds.size && !sendErrors.size && Date.now() < deadline) {
+        await sleep(400);
+      }
       if(!alive()) return;
-      await managers.appMessagesManager.sendText({
-        peerId: targetPeerId,
-        threadId: targetThreadId,
-        text: item.caption || '',
-        entities: item.entities || []
-      });
+      if(sendErrors.size) throw new Error([...sendErrors.values()][0]);
+      if(waitingRandomIds.size) {
+        progress(task.id, 'upload', 96, '部分消息未收到发送确认');
+      }
+    } finally {
+      rootScope.removeEventListener('message_sent' as any, onMessageSent as any);
+      rootScope.removeEventListener('message_error' as any, onMessageError as any);
     }
 
     if(!alive()) return;
+    sentIds.sort((a, b) => a - b);
     await api(`/tasks/${task.id}/complete`, {method: 'POST', body: {sentIds}});
   } catch(err) {
     if(!alive()) return;
@@ -525,4 +631,22 @@ export function stopRunner(): void {
   runnerStopped = true;
   ++runnerVersion;
   currentDownload?.cancel?.();
+}
+
+// ---- jump to a sent message (the dashboard asks for it) ----
+
+/**
+ * Opens the chat at a message this pipeline sent. `messageId` is the server id
+ * `message_sent` reported. A deleted message just opens the chat: the manager
+ * keeps its own "message not found" handling. A forum's topic is found from the
+ * message itself, so no thread id is passed (the topic's internal id is offset
+ * and would be taken for a server id).
+ */
+export async function openMessage(peerId: string, messageId: number): Promise<void> {
+  const managers = bindManagersToSession(rootScope.managers);
+  const peer = managers.appPeersManager.getPeer(String(peerId).toPeerId()) as any;
+  if(!peer) throw new Error('目标聊天不存在');
+  const appImManager = hotReloadGuard.appImManager;
+  if(!appImManager) throw new Error('界面未就绪');
+  await appImManager.op({peer, lastMsgId: messageId});
 }

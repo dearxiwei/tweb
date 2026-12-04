@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <title>本地转发 · 任务后台</title>
   <link rel="stylesheet" href="./lume.css">
   <script type="importmap">{"imports":{"vue":"./vue.js"}}</script>
@@ -15,8 +15,9 @@
       padding-bottom: env(safe-area-inset-bottom);
     }
     .lf-shell { max-width: 1080px; margin: 0 auto; }
-    .lf-main { padding: 14px 16px 48px; display: flex; flex-direction: column; gap: 12px; }
-    .lf-stats { display: flex; gap: 6px; flex-wrap: wrap; }
+    .lf-main { padding: 16px 18px 56px; display: flex; flex-direction: column; gap: 16px; }
+    .lf-stats { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .lf-bar-right { display: flex; align-items: center; gap: 8px; }
     .lf-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
     .lf-title { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .lf-target { color: var(--lume-muted); font-size: var(--lume-font-sm); margin-left: auto; }
@@ -43,6 +44,12 @@
     .lf-sheet-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
     .lf-sheet-actions .lf-grow { flex: 1; }
     .lf-note { color: var(--lume-muted); font-size: var(--lume-font-sm); line-height: 1.55; }
+    /* the four filters share the full width, as the main tabs do */
+    .lf-subtabs { align-self: stretch; width: 100%; }
+    .lf-subtabs .lume-tabs__item { padding: 8px 6px; font-size: var(--lume-font-sm); text-align: center; }
+    .lf-send-result { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border-radius: 12px; background: var(--lume-surface-2); }
+    .lf-send-result .lf-sheet-actions { margin-top: 6px; }
+    .lf-task .lf-meta { row-gap: 4px; }
   </style>
 </head>
 <body>

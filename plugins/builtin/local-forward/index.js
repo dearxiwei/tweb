@@ -48,6 +48,34 @@ export default {
     registerButton();
     void Promise.resolve(ctx.localForward.startRunner()).catch((err) => console.error('[local-forward] runner', err));
 
+    // * the dashboard lives in its own tab: it asks this tab to jump to a sent
+    // * message, so the client switches chats instead of loading a second copy
+    let openChannel = null;
+    try {
+      openChannel = new BroadcastChannel('tweb-local-forward');
+      // * Node's BroadcastChannel keeps the process alive; browsers have no
+      // * unref, and a page's lifetime does not depend on it anyway
+      openChannel.unref?.();
+      openChannel.onmessage = (event) => {
+        const data = event.data || {};
+        if(data.type !== 'open-message' || !data.peerId || !data.mid) return;
+        const reply = (ok, error) => {
+          try {
+            openChannel.postMessage({type: 'ack', token: data.token, ok, error});
+          } catch(e) {}
+        };
+        void Promise.resolve(ctx.localForward.openMessage(String(data.peerId), +data.mid))
+        .then(() => reply(true), (error) => reply(false, String(error?.message || error)));
+      };
+    } catch(e) {
+      openChannel = null;
+    }
+    ctx.addDisposable(() => {
+      try {
+        openChannel?.close();
+      } catch(e) {}
+    });
+
     ctx.addDisposable(() => {
       offButton?.();
       void Promise.resolve(ctx.localForward.stopRunner()).catch(() => {});

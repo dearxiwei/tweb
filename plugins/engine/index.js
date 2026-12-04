@@ -202,7 +202,9 @@ function createContext(plugin) {
     localForward: {
       start: () => host.localForward?.start?.(),
       startRunner: () => host.localForward?.startRunner?.(),
-      stopRunner: () => host.localForward?.stopRunner?.()
+      stopRunner: () => host.localForward?.stopRunner?.(),
+      /** jump to a message this pipeline sent, from the dashboard */
+      openMessage: (peerId, messageId) => host.localForward?.openMessage?.(peerId, messageId)
     },
     events: {
       on(name, cb) {
