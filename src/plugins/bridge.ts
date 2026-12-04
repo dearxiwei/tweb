@@ -1,5 +1,7 @@
 import rootScope from '@lib/rootScope';
+import {bindManagersToSession} from '@lib/accounts/bindManagersToAccount';
 import {addPluginMenuItem, getToolMenuEntries, setHiddenToolMenuIds} from './menu';
+import {addSelectionButton} from './selection';
 
 /**
  * The only core-side piece of the plugin system: it hands the page's rootScope
@@ -65,6 +67,18 @@ export async function initPlugins(): Promise<void> {
     },
     setHiddenToolMenuIds(ids: string[]) {
       setHiddenToolMenuIds(ids);
+    },
+    isNoForwards(peerId: number) {
+      const managers = bindManagersToSession(rootScope.managers);
+      return managers.appPeersManager.noForwards(peerId as PeerId);
+    },
+    addSelectionButton(button: Parameters<typeof addSelectionButton>[0]) {
+      return addSelectionButton(button);
+    },
+    localForward: {
+      start: () => import('@/localForward').then((m) => m.start()),
+      startRunner: () => import('@/localForward').then((m) => m.startRunner()),
+      stopRunner: () => import('@/localForward').then((m) => m.stopRunner())
     },
     addForwardInterceptor(fn: ForwardInterceptor) {
       return addForwardInterceptor(fn);

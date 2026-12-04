@@ -48,6 +48,7 @@ export const getArchiveContextMenuButtons = (): ButtonMenuItemOptionsVerifiable[
 
   return [
     {
+      id: 'archive:search',
       icon: 'search',
       text: 'Search',
       onClick: () => {
@@ -55,6 +56,7 @@ export const getArchiveContextMenuButtons = (): ButtonMenuItemOptionsVerifiable[
       }
     },
     {
+      id: 'archive:hide-from-chat-list',
       icon: 'movetomenu',
       text: 'Archive.HideFromChatList',
       onClick: () => {
@@ -62,6 +64,7 @@ export const getArchiveContextMenuButtons = (): ButtonMenuItemOptionsVerifiable[
       },
       verify: () => appSettings.showArchiveInChatList
     }, {
+      id: 'archive:show-in-chat-list',
       icon: 'movetochats',
       text: 'Archive.ShowInChatList',
       onClick: () => {
@@ -70,6 +73,7 @@ export const getArchiveContextMenuButtons = (): ButtonMenuItemOptionsVerifiable[
       verify: () => !appSettings.showArchiveInChatList
     },
     {
+      id: 'archive:mark-all-read',
       icon: 'readchats',
       text: 'MarkAllAsRead',
       onClick: async() => {
@@ -91,6 +95,7 @@ export const getArchiveContextMenuButtons = (): ButtonMenuItemOptionsVerifiable[
       verify: async() => !markAllAsRead.isLoading() && (await getUnreadCount() > 0)
     },
     {
+      id: 'archive:settings',
       icon: 'tools',
       text: 'ArchiveSettings',
       onClick: () => {
@@ -98,6 +103,7 @@ export const getArchiveContextMenuButtons = (): ButtonMenuItemOptionsVerifiable[
       }
     },
     {
+      id: 'archive:feature-details',
       icon: 'help',
       text: 'ArchiveFeatureDetails.MenuOption',
       onClick: () => {

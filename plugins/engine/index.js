@@ -187,6 +187,23 @@ function createContext(plugin) {
         localStorage.removeItem(`tweb.plugins.${plugin.id}.${key}`);
       }
     },
+    peers: {
+      /** forwarding restricted for this bot, group or channel; resolves to false without a host */
+      isNoForwards(peerId) {
+        return host.isNoForwards ? host.isNoForwards(peerId) : Promise.resolve(false);
+      }
+    },
+    selection: {
+      /** add a button to the long-press selection toolbar; returns an unregister function */
+      addButton(button) {
+        return host.addSelectionButton ? host.addSelectionButton(button) : () => {};
+      }
+    },
+    localForward: {
+      start: () => host.localForward?.start?.(),
+      startRunner: () => host.localForward?.startRunner?.(),
+      stopRunner: () => host.localForward?.stopRunner?.()
+    },
     events: {
       on(name, cb) {
         const off = host.onEvent(name, (...args) => {

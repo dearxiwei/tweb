@@ -1,5 +1,6 @@
 import type {MessagesStorageKey} from '@appManagers/appMessagesManager';
 import {runForwardAction} from '@/plugins/bridge';
+import {getSelectionButtons} from '@/plugins/selection';
 import type ChatBubbles from '@components/chat/bubbles';
 import type ChatInput from '@components/chat/input';
 import type Chat from '@components/chat/chat';
@@ -873,12 +874,21 @@ export class SearchSelection extends AppSelection {
           }, attachClickOptions);
         }
 
+        const pluginButtons = getSelectionButtons().map((item) => {
+          const btn = ButtonIcon(`${item.icon} plugin-selection-${item.id}`, {ariaLabel: 'Forward'});
+          btn.setAttribute('aria-label', item.label);
+          btn.classList.add('plugin-selection-button');
+          attachClickEvent(btn, (e) => item.onClick(e), attachClickOptions);
+          return btn;
+        });
+
         this.selectionContainer.append(...[
           btnCancel,
           this.selectionCountEl,
           this.selectionGotoBtn,
           this.selectionForwardBtn,
-          this.selectionDeleteBtn
+          this.selectionDeleteBtn,
+          ...pluginButtons
         ].filter(Boolean));
 
         const transitionElement = this.selectionContainer;

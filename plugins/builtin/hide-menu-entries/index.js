@@ -67,7 +67,8 @@ export default {
       .filter((entry) => entry.hideable !== false)
       .map((entry) => ({
         id: entry.id,
-        label: entry.label || entry.id,
+        // * say which menu a row belongs to: both menus share this switch list
+        label: (entry.menu === 'archive' ? '已归档页 · ' : '主菜单 · ') + (entry.label || entry.id),
         kind: 'menu',
         hidden: hidden.has(entry.id)
       }));

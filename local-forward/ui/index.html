@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>本地转发 · 任务后台</title>
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <div class="logo">LF</div>
+      <div>
+        <h1>本地转发</h1>
+        <div class="sub" id="rootPath">—</div>
+      </div>
+    </div>
+    <div class="stats" id="stats"></div>
+  </header>
+
+  <nav class="tabs" id="tabs">
+    <button data-tab="queue" class="active">队列</button>
+    <button data-tab="history">历史</button>
+    <button data-tab="cache">缓存</button>
+    <button data-tab="settings">设置</button>
+  </nav>
+
+  <main id="content"></main>
+
+  <div id="overlay" class="overlay hidden">
+    <div class="modal" id="modal"></div>
+  </div>
+
+  <script src="./app.js"></script>
+</body>
+</html>

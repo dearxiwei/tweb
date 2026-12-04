@@ -1,4 +1,5 @@
 import type {ButtonMenuItemOptionsVerifiable} from '@components/buttonMenu';
+import I18n, {LangPackKey} from '@lib/langPack';
 
 /**
  * Entries plugins add to the top-left tools menu. The menu reads this on every
@@ -15,8 +16,19 @@ export type ToolMenuEntry = {
   id: string,
   label: string,
   icon?: string,
-  hideable: boolean
+  hideable: boolean,
+  menu?: 'main' | 'archive'
 };
+
+/** Native rows of the Archived Chats page menu; the ids match archiveDialogContextMenu. */
+const archiveMenuRows: Array<{id: string, key: LangPackKey, icon: string}> = [
+  {id: 'archive:search', key: 'Search', icon: 'search'},
+  {id: 'archive:hide-from-chat-list', key: 'Archive.HideFromChatList', icon: 'movetomenu'},
+  {id: 'archive:show-in-chat-list', key: 'Archive.ShowInChatList', icon: 'movetochats'},
+  {id: 'archive:mark-all-read', key: 'MarkAllAsRead', icon: 'readchats'},
+  {id: 'archive:settings', key: 'ArchiveSettings', icon: 'tools'},
+  {id: 'archive:feature-details', key: 'ArchiveFeatureDetails.MenuOption', icon: 'help'}
+];
 
 const items = new Set<PluginMenuItem>();
 const hiddenIds = new Set<string>();
@@ -39,7 +51,16 @@ export function reportToolMenuEntries(entries: ToolMenuEntry[]): void {
 }
 
 export function getToolMenuEntries(): ToolMenuEntry[] {
-  return toolMenuEntries.map((entry) => ({...entry}));
+  return [
+    ...toolMenuEntries.map((entry) => ({...entry, menu: 'main' as const})),
+    ...archiveMenuRows.map(({id, key, icon}) => ({
+      id,
+      label: I18n.format(key, true),
+      icon,
+      hideable: true,
+      menu: 'archive' as const
+    }))
+  ];
 }
 
 export function setHiddenToolMenuIds(ids: string[]): void {

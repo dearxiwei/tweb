@@ -16,6 +16,9 @@ plugins/
     no-quote-forward/  转发按钮改为无署名转发并标红
     delete-for-everyone/  删除消息时默认勾选“为所有人删除”
     hide-muted-composer/  静音频道显示“取消静音”时隐藏整个发送栏
+    chat-list-mask/  列表隐藏名称/最新消息，头像替换为取色字符头像
+    no-forward-tag/  给限制转发的群/频道/机器人加「限制转发」标签
+    local-forward/  本地转发：媒体落地 TgData，按任务队列发到指定频道
   vendor/
     lume/          Lume 组件库（Vue 3，MIT）
     vue/           Vue 3.5 runtime ESM（MIT）
@@ -63,6 +66,9 @@ export default {
 | `ctx.ui.mountInto(selector, Component, props)` | 等目标 DOM 出现后挂进去（如 `.sidebar-header`） |
 | `ctx.ui.hide(selector)` | 通用隐藏：对匹配元素（含后续渲染的）加 `display:none!important`，返回取消函数 |
 | `ctx.ui.injectStyle(css, key)` | 注入插件自己的布局样式 |
+| `ctx.selection.addButton({id, icon, label, onClick})` | 在长按选择工具条里加按钮，返回注销函数 |
+| `ctx.localForward.start()` | 选目标频道、把当前选择（含整组相册）加入本地转发队列 |
+| `ctx.localForward.startRunner/stopRunner()` | 启停任务执行器（插件开启时自动启动） |
 | `ctx.storage.get/set/remove` | 按插件隔离的 localStorage |
 | `ctx.addDisposable(fn)` | 注册卸载清理，插件关闭时逆序执行 |
 
@@ -85,7 +91,10 @@ export default {
 - 文本、图片、视频、文件、通讯录走复制；富文本尽量保留格式，失败时退为同文本的复制；轮询、位置等没有输入对应的类型会明确报错。**不会退化成普通转发**——插件开着时只有无引用复制或错误提示。选择器顶部标题显示「无引用转发」，按钮红色标记；插件关闭后拦截、标题和红色样式一起消失。
 - 删除默认所有人：删除消息的确认弹窗一出现，就把其中的勾选项（群/频道的「为所有人删除」、私聊的「同时为对方删除」）自动勾上；普通聊天里其它共用同一个弹窗壳的确认（置顶通知等）不受影响。
 - 静音频道隐藏发送栏：广播频道不能发言、且处于静音时，底部会出现带「取消静音」的控制板；插件把整个 `.chat-input` 发送栏隐藏，把空间让给消息列表。点「取消静音」后控制板消失，标记类 `channel-mute-plate-muted` 被移除，发送栏自动恢复。
+- 聊天列表伪装：列表里的名称和/或最新消息文本用 CSS 隐藏（不改变行高），头像用一个绝对定位的圆形块覆盖：底色取原头像图片 16×16 采样的平均色（跨域读不到时按名称生成色相），文字规则是中文取一个字、英文取两个字母、中英混合各取一个。三个开关都在设置页里。
+- 限制转发标签：列表行的 `data-peer-id` 交给 `appPeersManager.noForwards` 判断（频道/群组的保护内容、机器人的禁止转发），为真的行在名字后面加一个跟随主题的「限制转发」小标签；结果按 peer 缓存，列表变更每帧批量处理一次。
 - 设置页由引擎用同一个悬浮菜单壳打开，层级在插件面板之上；`Escape` 只关最上面一层，遮罩同样阻断底层操作。
+- 本地转发：长按工具条的按钮打开正常转发选择窗口选目标，把整条消息（文本/图片/视频/文件，含整组相册）入 Go 任务队列；视频取 `alt_documents` 现成最低画质；任务页在 `/local-forward/ui/`（独立 Go 页面），队列串行、可暂停/继续/取消/重试，历史可筛选。数据根默认 `TgData`，缓存文件统一 `.bin`。
 - 面板本身也是插件；关掉它之后入口就消失了，用控制台恢复：
 
 ```js
