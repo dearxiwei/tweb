@@ -184,6 +184,7 @@ export function createFloatingMenu(component, props, options = {}) {
   let open = false;
   let hideTimer = null;
   let backPushed = false;
+  let openedAt = 0;
   const token = {};
 
   const onKey = (event) => {
@@ -198,7 +199,9 @@ export function createFloatingMenu(component, props, options = {}) {
   const onPop = (event) => {
     // * our own history.back() to drop the guard state
     if(ignorePop > 0) return;
-    if(!open) return;
+    if(!open || !backPushed) return;
+    // * a popstate queued by the app just before the open must not close it
+    if(Date.now() - openedAt < 400) return;
     // * only the topmost overlay answers the phone's back button
     if(overlayStack[overlayStack.length - 1] !== token) return;
     if(event) {
@@ -214,10 +217,13 @@ export function createFloatingMenu(component, props, options = {}) {
     try {
       history.pushState({lumePluginOverlay: true}, '');
       backPushed = true;
+      openedAt = Date.now();
+      window.addEventListener('popstate', onPop, true);
     } catch(e) {
+      // * no guard state: the overlay still opens, it just cannot take the
+      // * back button (the browser refused the history entry)
       backPushed = false;
     }
-    window.addEventListener('popstate', onPop, true);
   };
 
   const popBackGuard = () => {
