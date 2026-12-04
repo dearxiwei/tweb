@@ -65,10 +65,28 @@ func main() {
 		s.settings.DataRoot = resolveDataRoot(compileDefaultRoot)
 	}
 	if err := ensureRoot(s.settings.DataRoot); err != nil {
-		// fall back to the OS default if a compile-time path is not writable
-		s.settings.DataRoot = defaultDataRoot()
-		if err2 := ensureRoot(s.settings.DataRoot); err2 != nil {
-			log.Fatalf("data root: %v / %v", err, err2)
+		// * /opt needs root on Linux; the OS default may be unwritable there, so
+		// * fall back to a per-user data dir before giving up
+		fallbacks := []string{defaultDataRoot()}
+		if isAndroid() == false {
+			if home, homeErr := os.UserHomeDir(); homeErr == nil {
+				fallbacks = append(fallbacks, filepath.Join(home, ".local", "share", "tgwebk", "TgData"))
+			}
+			fallbacks = append(fallbacks, filepath.Join(".", "TgData"))
+		}
+		fixed := false
+		for _, fallback := range fallbacks {
+			if fallback == s.settings.DataRoot {
+				continue
+			}
+			if err2 := ensureRoot(fallback); err2 == nil {
+				s.settings.DataRoot = fallback
+				fixed = true
+				break
+			}
+		}
+		if !fixed {
+			log.Fatalf("data root: %v", err)
 		}
 	}
 	s.tasks = loadTaskStore(tasksState(s.settings.DataRoot))
