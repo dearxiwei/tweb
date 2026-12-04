@@ -15,6 +15,8 @@ let lumeCssUrl = null;
 
 const themeTargets = new Set();
 const overlayStack = [];
+/** popstate events our own history.back() caused; every overlay ignores them */
+let ignorePop = 0;
 let currentTheme = 'light';
 let cssInjected = false;
 
@@ -181,6 +183,7 @@ export function createFloatingMenu(component, props, options = {}) {
 
   let open = false;
   let hideTimer = null;
+  let backPushed = false;
   const token = {};
 
   const onKey = (event) => {
@@ -192,7 +195,56 @@ export function createFloatingMenu(component, props, options = {}) {
     setOpen(false);
   };
 
-  function setOpen(next) {
+  const onPop = (event) => {
+    // * our own history.back() to drop the guard state
+    if(ignorePop > 0) return;
+    if(!open) return;
+    // * only the topmost overlay answers the phone's back button
+    if(overlayStack[overlayStack.length - 1] !== token) return;
+    if(event) {
+      event.stopImmediatePropagation();
+      event.preventDefault?.();
+    }
+    backPushed = false;
+    setOpen(false, true);
+  };
+
+  const pushBackGuard = () => {
+    if(backPushed) return;
+    try {
+      history.pushState({lumePluginOverlay: true}, '');
+      backPushed = true;
+    } catch(e) {
+      backPushed = false;
+    }
+    window.addEventListener('popstate', onPop, true);
+  };
+
+  const popBackGuard = () => {
+    window.removeEventListener('popstate', onPop, true);
+    if(!backPushed) return;
+    backPushed = false;
+    ++ignorePop;
+    const clear = () => {
+      ignorePop = Math.max(0, ignorePop - 1);
+      window.removeEventListener('popstate', clear, true);
+    };
+    window.addEventListener('popstate', clear, true);
+    // * only step back over our own guard; tweb may have pushed states since
+    if(!history.state || !history.state.lumePluginOverlay) {
+      window.removeEventListener('popstate', clear, true);
+      ignorePop = Math.max(0, ignorePop - 1);
+      return;
+    }
+    try {
+      history.back();
+    } catch(e) {
+      window.removeEventListener('popstate', clear, true);
+      ignorePop = Math.max(0, ignorePop - 1);
+    }
+  };
+
+  function setOpen(next, fromPop = false) {
     next = !!next;
     if(open === next) return;
     open = next;
@@ -205,6 +257,7 @@ export function createFloatingMenu(component, props, options = {}) {
       if(!overlayStack.includes(token)) overlayStack.push(token);
       root.hidden = false;
       lockPageScroll();
+      pushBackGuard();
       document.addEventListener('keydown', onKey, true);
       requestAnimationFrame(() => {
         if(open) root.dataset.open = 'true';
@@ -214,6 +267,8 @@ export function createFloatingMenu(component, props, options = {}) {
       const index = overlayStack.indexOf(token);
       if(index >= 0) overlayStack.splice(index, 1);
       document.removeEventListener('keydown', onKey, true);
+      if(!fromPop) popBackGuard();
+      else window.removeEventListener('popstate', onPop, true);
       unlockPageScroll();
       hideTimer = setTimeout(() => {
         hideTimer = null;
@@ -236,7 +291,10 @@ export function createFloatingMenu(component, props, options = {}) {
     setOpen,
     isOpen: () => open,
     dispose() {
-      if(open) unlockPageScroll();
+      if(open) {
+        popBackGuard();
+        unlockPageScroll();
+      }
       open = false;
       const index = overlayStack.indexOf(token);
       if(index >= 0) overlayStack.splice(index, 1);

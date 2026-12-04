@@ -50,13 +50,23 @@ function getMediaInfo(message: any): MediaInfo | null | undefined {
   if(media._ === 'messageMediaPhoto') {
     const photo = media.photo;
     if(!photo || photo._ !== 'photo') return null;
+    // * the local echo needs real dimensions; without them the bubble falls
+    // * back to photoSizeEmpty
+    let width = 0, height = 0;
+    for(const size of (photo.sizes || []) as any[]) {
+      if(!size.w || !size.h) continue;
+      if(size.w * size.h > width * height) {
+        width = size.w;
+        height = size.h;
+      }
+    }
     return {
       kind: 'photo',
       media: photo,
       mime: 'image/jpeg',
       fileName: withExtension(`photo_${message.mid}`, 'image/jpeg'),
-      width: 0,
-      height: 0,
+      width,
+      height,
       duration: 0,
       isAnimated: false
     };
@@ -413,6 +423,20 @@ async function execute(task: any, version: number) {
       for(const {item, index} of mediaItems) {
         const blob = await readCache(cacheIds[index]);
         if(!alive()) return;
+
+        // * a photo without cached sizes still needs real dimensions for the
+        // * local echo (otherwise it becomes photoSizeEmpty)
+        if(item.kind === 'photo' && (!item.width || !item.height) && typeof createImageBitmap === 'function') {
+          try {
+            const bitmap = await createImageBitmap(blob);
+            item.width = bitmap.width;
+            item.height = bitmap.height;
+            bitmap.close?.();
+          } catch(e) {
+            // * let tweb fall back to its own handling
+          }
+        }
+
         const file = new File([blob], item.fileName || 'file', {type: item.mime || blob.type || 'application/octet-stream'});
         details.push({
           file,
@@ -431,6 +455,7 @@ async function execute(task: any, version: number) {
         const result: any = await managers.appMessagesManager.sendFile({
           peerId: targetPeerId,
           threadId: targetThreadId,
+          isMedia: true,
           ...details[0],
           caption,
           entities
@@ -440,6 +465,7 @@ async function execute(task: any, version: number) {
         const results: any[] = await managers.appMessagesManager.sendGrouped({
           peerId: targetPeerId,
           threadId: targetThreadId,
+          isMedia: true,
           sendFileDetails: details,
           caption,
           entities

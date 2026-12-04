@@ -66,6 +66,15 @@ export default {
       window.open('/local-forward/ui/', '_blank', 'noopener');
     };
 
+    // * a row in the tools menus (the top-left one and the Archived Chats page)
+    const offDashboardItem = ctx.menu.tools.addItem({
+      id: 'local-forward-dashboard',
+      icon: 'download',
+      text: '本地转发后台',
+      onClick: openDashboard
+    });
+    if(offDashboardItem) ctx.addDisposable(offDashboardItem);
+
     const SettingsPage = {
       setup() {
         return () => h('div', {class: 'local-forward-settings'}, [
